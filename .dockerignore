@@ -1,0 +1,28 @@
+# Git
+.git
+.gitignore
+
+# Docker
+Dockerfile
+.dockerignore
+
+# Environment
+.env
+venv
+.venv
+env
+
+# Python cache
+__pycache__
+*.pyc
+
+# Project files
+README.md
+outputs
+uploads
+
+# IDEs and editors
+.idea
+.vscode
+*.sublime-project
+*.sublime-workspace

@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🍌 Nano Banana Image Editor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    animation: {
+                        'float': 'float 3s ease-in-out infinite',
+                        'pulse-glow': 'pulse-glow 2s ease-in-out infinite',
+                    },
+                    keyframes: {
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0px)' },
+                            '50%': { transform: 'translateY(-10px)' }
+                        },
+                        'pulse-glow': {
+                            '0%, 100%': { 
+                                boxShadow: '0 0 5px rgba(234, 179, 8, 0.5), 0 0 20px rgba(234, 179, 8, 0.3)' 
+                            },
+                            '50%': { 
+                                boxShadow: '0 0 20px rgba(234, 179, 8, 0.8), 0 0 40px rgba(234, 179, 8, 0.5)' 
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .glass-morphism {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .gradient-text {
+            background: linear-gradient(45deg, #f59e0b, #ef4444, #8b5cf6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        .progress-ring {
+            transform: rotate(-90deg);
+        }
+        .progress-ring__circle {
+            transition: stroke-dashoffset 0.35s;
+            transform-origin: 50% 50%;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+    <div x-data="imageEditor()" x-init="init()" class="min-h-screen">
+        <!-- Header -->
+        <header class="glass-morphism border-b border-gray-700">
+            <div class="container mx-auto px-4 py-4">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center space-x-3">
+                        <div class="text-4xl animate-float">🍌</div>
+                        <div>
+                            <h1 class="text-2xl font-bold gradient-text">Nano Banana</h1>
+                            <p class="text-gray-400 text-sm">AI Image Editor</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center space-x-4">
+                        <div class="flex items-center space-x-2">
+                            <div class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                            <span class="text-sm text-gray-400" x-text="apiStatus"></span>
+                        </div>
+                        <button @click="toggleDarkMode()" 
+                                class="p-2 rounded-lg bg-gray-800 hover:bg-gray-700 transition-colors">
+                            <i :class="darkMode ? 'fas fa-sun' : 'fas fa-moon'"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="container mx-auto px-4 py-8">
+            <!-- Mode Selection -->
+            <div class="mb-8">
+                <div class="flex flex-wrap gap-2 justify-center">
+                    <template x-for="mode in modes" :key="mode.id">
+                        <button @click="currentMode = mode.id"
+                                :class="currentMode === mode.id ? 'bg-yellow-500 text-black' : 'bg-gray-800 hover:bg-gray-700'"
+                                class="px-4 py-2 rounded-lg transition-all duration-200">
+                            <i :class="mode.icon" class="mr-2"></i>
+                            <span x-text="mode.name"></span>
+                        </button>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Editor Interface -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <!-- Input Panel -->
+                <div class="space-y-6">
+                    <div class="bg-gray-800 rounded-xl p-6 border border-gray-700">
+                        <h3 class="text-lg font-semibold mb-4 flex items-center">
+                            <i class="fas fa-upload mr-2 text-yellow-500"></i>
+                            Input
+                        </h3>
+
+                        <!-- File Upload Area -->
+                        <div class="space-y-4">
+                            <template x-if="currentMode !== 'generate'">
+                                <div>
+                                    <label class="block text-sm font-medium mb-2">Upload Images</label>
+                                    <div @dragover.prevent @drop.prevent="handleDrop($event)"
+                                         class="border-2 border-dashed border-gray-600 rounded-lg p-8 text-center hover:border-yellow-500 transition-colors">
+                                        <i class="fas fa-cloud-upload-alt text-4xl text-gray-500 mb-4"></i>
+                                        <p class="text-gray-400 mb-2">Drag & drop or click to upload</p>
+                                        <input type="file" multiple @change="handleFileSelect($event)"
+                                               :accept="currentMode === 'compare' ? 'image/*' : 'image/*'"
+                                               class="hidden" x-ref="fileInput">
+                                        <button @click="$refs.fileInput.click()"
+                                                class="text-yellow-500 hover:text-yellow-400">
+                                            Browse files
+                                        </button>
+                                    </div>
+                                </div>
+                            </template>
+
+                            <!-- Preview -->
+                            <div class="grid grid-cols-2 gap-2">
+                                <template x-for="(file, index) in selectedFiles" :key="index">
+                                    <div class="relative group">
+                                        <img :src="file.preview" class="w-full h-32 object-cover rounded-lg">
+                                        <button @click="removeFile(index)"
+                                                class="absolute top-1 right-1 bg-red-500 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                            <i class="fas fa-times text-xs"></i>
+                                        </button>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+
+                        <!-- Prompt Input -->
+                        <div class="mt-6">
+                            <label class="block text-sm font-medium mb-2">Prompt</label>
+                            <textarea x-model="prompt"
+                                      placeholder="Describe what you want to create or edit..."
+                                      class="w-full h-24 bg-gray-700 border border-gray-600 rounded-lg p-3 resize-none focus:outline-none focus:border-yellow-500"></textarea>
+                            
+                            <!-- Quick Prompts -->
+                            <div class="mt-2 flex flex-wrap gap-1">
+                                <template x-for="quick in quickPrompts[currentMode] || []">
+                                    <button @click="prompt = quick"
+                                            class="text-xs bg-gray-700 hover:bg-gray-600 px-2 py-1 rounded">
+                                        <span x-text="quick"></span>
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+
+                        <!-- Mode-specific Options -->
+                        <div class="mt-6 space-y-4">
+                            <template x-if="currentMode === 'edit'">
+                                <div>
+                                    <label class="flex items-center">
+                                        <input type="checkbox" x-model="preserveIdentity" class="mr-2">
+                                        <span class="text-sm">Preserve character identity</span>
+                                    </label>
+                                </div>
+                            </template>
+
+                            <template x-if="currentMode === 'generate'">
+                                <div>
+                                    <label class="block text-sm font-medium mb-2">Number of images</label>
+                                    <select x-model="outputCount" class="bg-gray-700 border border-gray-600 rounded px-3 py-1">
+                                        <option value="1">1</option>
+                                        <option value="2">2</option>
+                                        <option value="3">3</option>
+                                        <option value="4">4</option>
+                                    </select>
+                                </div>
+                            </template>
+
+                            <div>
+                                <button @click="processImage()"
+                                        :disabled="isProcessing || (!prompt && currentMode === 'generate') || (selectedFiles.length === 0 && currentMode !== 'generate')"
+                                        class="w-full bg-gradient-to-r from-yellow-500 to-orange-500 text-black font-semibold py-3 rounded-lg hover:from-yellow-400 hover:to-orange-400 transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+                                    <span x-show="!isProcessing">
+                                        <i class="fas fa-magic mr-2"></i>
+                                        <span x-text="modes.find(m => m.id === currentMode)?.action || 'Process'"></span>
+                                    </span>
+                                    <span x-show="isProcessing">
+                                        <i class="fas fa-spinner fa-spin mr-2"></i>
+                                        Processing...
+                                    </span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Output Panel -->
+                <div class="space-y-6">
+                    <div class="bg-gray-800 rounded-xl p-6 border border-gray-700">
+                        <h3 class="text-lg font-semibold mb-4 flex items-center">
+                            <i class="fas fa-image mr-2 text-green-500"></i>
+                            Results
+                        </h3>
+
+                        <!-- Progress -->
+                        <div x-show="isProcessing" class="text-center py-8">
+                            <svg class="mx-auto h-16 w-16" viewBox="0 0 100 100">
+                                <circle class="text-gray-700" stroke-width="4" stroke="currentColor" fill="transparent" r="45" cx="50" cy="50"/>
+                                <circle class="text-yellow-500 progress-ring__circle" stroke-width="4" stroke="currentColor" fill="transparent" r="45" cx="50" cy="50"
+                                        :style="`stroke-dasharray: ${2 * Math.PI * 45}; stroke-dashoffset: ${2 * Math.PI * 45 * (1 - progress / 100)}`"/>
+                            </svg>
+                            <p class="mt-4 text-gray-400" x-text="progressMessage"></p>
+                        </div>
+
+                        <!-- Results Grid -->
+                        <div class="grid grid-cols-1 gap-4" x-show="!isProcessing && results.length > 0">
+                            <template x-for="(result, index) in results" :key="index">
+                                <div class="relative group">
+                                    <img :src="result.url" class="w-full rounded-lg">
+                                    <div class="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-50 transition-opacity rounded-lg flex items-center justify-center">
+                                        <div class="opacity-0 group-hover:opacity-100 transition-opacity space-x-2">
+                                            <button @click="downloadImage(result.url)"
+                                                    class="bg-blue-500 text-white p-2 rounded-lg">
+                                                <i class="fas fa-download"></i>
+                                            </button>
+                                            <button @click="useAsInput(result.url)"
+                                                    class="bg-green-500 text-white p-2 rounded-lg">
+                                                <i class="fas fa-redo"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+
+                        <!-- Empty State -->
+                        <div x-show="!isProcessing && results.length === 0" class="text-center py-8">
+                            <i class="fas fa-images text-4xl text-gray-600 mb-4"></i>
+                            <p class="text-gray-400">Your results will appear here</p>
+                        </div>
+                    </div>
+
+                    <!-- Comparison View -->
+                    <div x-show="currentMode === 'compare' && results.length > 0" 
+                         class="bg-gray-800 rounded-xl p-6 border border-gray-700">
+                        <h3 class="text-lg font-semibold mb-4">
+                            <i class="fas fa-chart-bar mr-2 text-purple-500"></i>
+                            Comparison Result
+                        </h3>
+                        <div class="space-y-2">
+                            <div class="flex justify-between">
+                                <span>Similarity Score:</span>
+                                <span class="text-yellow-500 font-semibold" x-text="comparisonResult.similarity + '%'"></span>
+                            </div>
+                            <div class="text-sm text-gray-400" x-text="comparisonResult.analysis"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="assets/js/app.js"></script>
+</body>
+</html>
